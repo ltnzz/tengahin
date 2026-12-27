@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tengahin — Kalkulator Titik Tengah Ketemuan</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23ffffff' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23ffffff'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Panel Kontrol Tengahin">
+        <header class="app-header">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">◎</span>
+            <div>
+              <h1 class="brand-title">Tengahin</h1>
+              <p class="brand-subtitle">Titik ketemuan akurat berbasis rute &amp; geometri</p>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-share-link"
+              title="Salin link skenario saat ini"
+              aria-label="Salin link skenario saat ini"
+            >
+              Salin Link
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-reset"
+              title="Hapus semua titik"
+              aria-label="Hapus semua titik"
+            >
+              Reset
+            </button>
+          </div>
+        </header>
+
+        <section class="panel-section" aria-label="Tambah lokasi peserta">
+          <div class="search-box">
+            <div class="field-header">
+              <label for="search-input" class="field-label">Tambah lokasi</label>
+              <button
+                type="button"
+                class="btn btn-link btn-sm"
+                id="btn-my-gps"
+                aria-label="Gunakan lokasi GPS perangkat saya"
+              >
+                + Lokasi Saya (GPS)
+              </button>
+            </div>
+            <div class="search-input-wrap">
+              <input
+                id="search-input"
+                type="text"
+                class="search-input"
+                role="combobox"
+                placeholder="Cari daerah, tempel koordinat, atau link Google Maps..."
+                autocomplete="off"
+                aria-autocomplete="list"
+                aria-controls="search-results"
+                aria-expanded="false"
+              />
+              <span id="search-spinner" class="spinner" hidden aria-hidden="true"></span>
+            </div>
+            <ul
+              id="search-results"
+              class="search-results"
+              role="listbox"
+              aria-label="Hasil pencarian lokasi"
+              hidden
+            ></ul>
+          </div>
+
+          <div class="map-click-toolbar">
+            <span class="helper-text" id="map-click-hint">
+              Klik peta untuk menambah lokasi. Geser pin untuk koreksi posisi.
+            </span>
+            <button
+              type="button"
+              class="btn btn-outline btn-xs"
+              id="btn-pick-custom-map"
+              aria-pressed="false"
+            >
+              Uji Titik Manual
+            </button>
+          </div>
+
+          <div id="status-banner" class="status-banner" role="alert" hidden></div>
+        </section>
+
+        <section class="panel-section" aria-label="Daftar lokasi peserta">
+          <div class="section-row">
+            <h2 class="section-title">
+              Lokasi Peserta (<span id="point-count">0</span>)
+            </h2>
+            <button type="button" class="btn btn-link btn-sm" id="btn-sample">
+              Isi contoh (3 titik)
+            </button>
+          </div>
+
+          <ul id="points-list" class="points-list" aria-label="Daftar lokasi peserta"></ul>
+
+          <div id="empty-points" class="empty-state">
+            <p class="empty-title">Belum ada lokasi</p>
+            <p class="empty-desc">
+              Masukkan minimal 2 lokasi lewat pencarian, tempel koordinat/link Google Maps, atau klik peta.
+            </p>
+          </div>
+        </section>
+
+        <section
+          id="result-section"
+          class="panel-section result-section"
+          aria-label="Hasil perhitungan titik ketemuan"
+          hidden
+        >
+          <div class="control-group">
+            <span class="control-label" id="metric-group-label">Basis Perhitungan</span>
+            <div
+              class="segmented segmented-2"
+              role="radiogroup"
+              aria-labelledby="metric-group-label"
+            >
+              <button
+                type="button"
+                role="radio"
+                id="metric-road"
+                class="seg-btn is-active"
+                aria-checked="true"
+                data-metric="road"
+              >
+                Rute Jalan (OSRM)
+              </button>
+              <button
+                type="button"
+                role="radio"
+                id="metric-straight"
+                class="seg-btn"
+                aria-checked="false"
+                data-metric="straight"
+              >
+                Garis Lurus
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label" id="mode-group-label">Metode Titik Temu</span>
+            <div
+              class="segmented segmented-3"
+              role="radiogroup"
+              aria-labelledby="mode-group-label"
+            >
+              <button
+                type="button"
+                role="radio"
+                id="mode-fair"
+                class="seg-btn is-active"
+                aria-checked="true"
+                data-mode="fair"
+              >
+                Paling Adil
+              </button>
+              <button
+                type="button"
+                role="radio"
+                id="mode-efficient"
+                class="seg-btn"
+                aria-checked="false"
+                data-mode="efficient"
+              >
+                Total Terdekat
+              </button>
+              <button
+                type="button"
+                role="radio"
+                id="mode-centroid"
+                class="seg-btn"
+                aria-checked="false"
+                data-mode="centroid"
+              >
+                Rata-rata
+              </button>
+            </div>
+          </div>
+
+          <div id="custom-target-bar" class="custom-target-bar" hidden>
+            <div class="custom-target-info">
+              <span class="badge badge-custom">Titik Uji Manual Aktif</span>
+              <span id="custom-target-name" class="custom-target-name">-</span>
+            </div>
+            <button
+              type="button"
+              class="btn btn-link btn-sm"
+              id="btn-clear-custom"
+            >
+              Kembali Otomatis
+            </button>
+          </div>
+
+          <p id="mode-description" class="mode-description"></p>
+
+          <div id="route-status-note" class="route-status-note" role="status" aria-live="polite" hidden></div>
+
+          <div class="result-card">
+            <div class="result-card-top">
+              <span id="result-badge" class="badge badge-fair">Titik Paling Adil</span>
+              <span id="result-spread" class="spread-pill">Selisih -</span>
+            </div>
+
+            <h3 id="result-place" class="result-place">Menghitung lokasi...</h3>
+            <p id="result-coords" class="result-coords">-</p>
+
+            <div class="summary-kpis" id="summary-kpis">
+              <div class="kpi-box">
+                <span class="kpi-label">Terjauh</span>
+                <strong class="kpi-value" id="kpi-max">-</strong>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-label">Rata-rata</span>
+                <strong class="kpi-value" id="kpi-mean">-</strong>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-label">Total Grup</span>
+                <strong class="kpi-value" id="kpi-total">-</strong>
+              </div>
+            </div>
+
+            <ul id="distance-list" class="distance-list" aria-label="Rincian jarak dan waktu tiap peserta"></ul>
+
+            <div class="result-actions">
+              <a
+                id="btn-open-gmaps"
+                class="btn btn-primary"
+                href="https://www.google.com/maps"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Buka di Google Maps
+              </a>
+              <a
+                id="btn-find-cafe"
+                class="btn btn-secondary"
+                href="https://www.google.com/maps"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Kafe Sekitar (GMaps)
+              </a>
+            </div>
+
+            <button type="button" id="btn-copy-wa" class="btn btn-outline btn-full">
+              Salin Ringkasan untuk WhatsApp
+            </button>
+            <p id="copy-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></p>
+          </div>
+
+          <div class="nearby-block" aria-label="Cari tempat ketemuan terdekat">
+            <div class="section-row">
+              <h3 class="subsection-title">Tempat Terdekat (~1,8 km)</h3>
+              <span id="nearby-spinner" class="spinner spinner-inline" hidden aria-hidden="true"></span>
+            </div>
+            <div class="chips-wrap" id="nearby-category-bar" role="group" aria-label="Kategori tempat terdekat">
+              <button type="button" class="chip-btn" data-category="transit">Stasiun / Halte</button>
+              <button type="button" class="chip-btn" data-category="cafe">Kafe</button>
+              <button type="button" class="chip-btn" data-category="food">Restoran</button>
+              <button type="button" class="chip-btn" data-category="mall">Mal</button>
+              <button type="button" class="chip-btn" data-category="park">Taman</button>
+            </div>
+            <ul id="nearby-list" class="nearby-list" aria-label="Daftar tempat terdekat" hidden></ul>
+            <p id="nearby-empty" class="helper-text" hidden></p>
+          </div>
+
+          <details id="audit-details" class="audit-details">
+            <summary class="audit-summary-toggle">Detail Audit &amp; Perbandingan Metode</summary>
+            <div class="audit-body">
+              <p id="audit-basis-text" class="audit-meta"></p>
+
+              <h4 class="audit-heading">Perbandingan Kandidat Utama</h4>
+              <div class="table-scroll">
+                <table class="audit-table" aria-label="Tabel perbandingan metode titik tengah">
+                  <thead>
+                    <tr>
+                      <th scope="col">Metode</th>
+                      <th scope="col">Terjauh</th>
+                      <th scope="col">Selisih</th>
+                      <th scope="col">Total</th>
+                      <th scope="col">&sigma;</th>
+                    </tr>
+                  </thead>
+                  <tbody id="audit-methods-tbody"></tbody>
+                </table>
+              </div>
+
+              <h4 class="audit-heading">Matriks Peserta ke Titik Aktif</h4>
+              <div class="table-scroll">
+                <table class="audit-table" aria-label="Tabel matriks jarak lurus dan jalan tiap peserta">
+                  <thead>
+                    <tr>
+                      <th scope="col">Lokasi</th>
+                      <th scope="col">Org</th>
+                      <th scope="col">Lurus</th>
+                      <th scope="col">Jalan</th>
+                      <th scope="col">Waktu</th>
+                      <th scope="col">Rasio</th>
+                    </tr>
+                  </thead>
+                  <tbody id="audit-legs-tbody"></tbody>
+                </table>
+              </div>
+
+              <button type="button" id="btn-copy-audit" class="btn btn-outline btn-sm btn-full">
+                Salin JSON Audit Lengkap
+              </button>
+            </div>
+          </details>
+
+          <p class="disclaimer">
+            *Waktu tempuh jalan merupakan estimasi rute normal OSRM (tanpa macet real-time). Klik <strong>Rute ↗</strong> pada tiap peserta untuk cek kondisi lalu lintas langsung di Google Maps.
+          </p>
+        </section>
+
+        <section class="panel-section" aria-label="Lokasi favorit tersimpan">
+          <div class="section-row">
+            <h2 class="section-title">Favorit Tersimpan</h2>
+            <span class="muted-meta" id="fav-count">0</span>
+          </div>
+          <div id="favorites-list" class="chips-wrap"></div>
+          <p id="empty-favorites" class="helper-text">
+            Klik ikon bintang pada lokasi peserta untuk menyimpan lokasi langganan.
+          </p>
+        </section>
+      </aside>
+
+      <main class="map-stage" aria-label="Peta interaktif">
+        <div id="map" class="map-canvas"></div>
+        <div class="map-legend" aria-label="Keterangan simbol peta">
+          <span class="legend-item">
+            <span class="legend-dot legend-fair" aria-hidden="true"></span>
+            Adil
+          </span>
+          <span class="legend-item">
+            <span class="legend-dot legend-efficient" aria-hidden="true"></span>
+            Terdekat
+          </span>
+          <span class="legend-item">
+            <span class="legend-dot legend-centroid" aria-hidden="true"></span>
+            Rata-rata
+          </span>
+          <span class="legend-item" id="legend-custom" hidden>
+            <span class="legend-dot legend-custom" aria-hidden="true"></span>
+            Uji Manual
+          </span>
+        </div>
+      </main>
+    </div>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script defer src="./validators.js"></script>
+    <script defer src="./geometry.js"></script>
+    <script defer src="./services.js"></script>
+    <script defer src="./app.js"></script>
+  </body>
+</html>
